@@ -94,7 +94,7 @@ def main():
 
     def handle(ok, msg):
         nonlocal n_ok, n_skip
-        print(msg)
+        print(msg, flush=True)
         if ok:
             n_ok += 1
         else:
@@ -134,13 +134,13 @@ def main():
         except KeyboardInterrupt:
             sys.exit(130)
         except Exception as exc:
-            print(f"Parallel execution failed ({exc}), running sequentially.")
+            print(f"Parallel execution failed ({exc}), running sequentially.", flush=True)
             for fname in fnames:
                 if fname not in handled:
                     handle(*convert_one(fname, args.bams_dir, args.out_dir,
                                         args.bed, args.mapq, args.reference, regions))
 
-    print(f"Done: {n_ok} converted, {n_skip} skipped")
+    print(f"Done: {n_ok} converted, {n_skip} skipped", flush=True)
 
 
 if __name__ == "__main__":
