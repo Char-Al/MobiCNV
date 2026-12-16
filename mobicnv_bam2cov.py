@@ -39,10 +39,14 @@ def coverage(path, bed_path, mapq, reference):
     return sums
 
 
+def sample_name(fname):
+    sample = re.sub(r"\.(bam|cram)$", "", fname, flags=re.I)
+    return sample.rsplit("_S", 1)[0] if "_S" in sample else sample
+
+
 def convert_one(fname, bams_dir, out_dir, bed_path, mapq, reference, regions):
     path = os.path.join(bams_dir, fname)
-    sample = re.sub(r"\.(bam|cram)$", "", fname, flags=re.I)
-    sample = sample.rsplit("_S", 1)[0] if "_S" in sample else sample
+    sample = sample_name(fname)
 
     try:
         sums = coverage(path, bed_path, mapq, reference)
@@ -58,6 +62,11 @@ def convert_one(fname, bams_dir, out_dir, bed_path, mapq, reference, regions):
     with open(out, "w") as fh:
         fh.write("\n".join(lines) + "\n")
     return True, f"[pysam-bedcov] {out}"
+
+
+def convert_group(fnames, bams_dir, out_dir, bed_path, mapq, reference, regions):
+    return [convert_one(fname, bams_dir, out_dir, bed_path, mapq, reference, regions)
+            for fname in fnames]
 
 
 def main():
@@ -97,12 +106,16 @@ def main():
                                 args.bed, args.mapq, args.reference, regions))
     else:
         try:
+            groups = {}
+            for fname in fnames:
+                groups.setdefault(sample_name(fname), []).append(fname)
             with ProcessPoolExecutor(max_workers=args.jobs) as ex:
-                futures = [ex.submit(convert_one, fname, args.bams_dir, args.out_dir,
+                futures = [ex.submit(convert_group, group, args.bams_dir, args.out_dir,
                                      args.bed, args.mapq, args.reference, regions)
-                           for fname in fnames]
+                           for group in groups.values()]
                 for fut in as_completed(futures):
-                    handle(*fut.result())
+                    for result in fut.result():
+                        handle(*result)
         except Exception as exc:
             print(f"Parallel execution failed ({exc}), running sequentially.")
             for fname in fnames:
