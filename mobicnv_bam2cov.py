@@ -65,7 +65,6 @@ def main():
 
         try:
             sums = coverage(path, args.bed, args.mapq, args.reference)
-            print(sums)
         except Exception as exc:
             print(f"File ignored {fname} ({exc})")
             n_skip += 1
