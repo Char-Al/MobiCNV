@@ -110,12 +110,26 @@ def main():
             for fname in fnames:
                 groups.setdefault(sample_name(fname), []).append(fname)
             with ProcessPoolExecutor(max_workers=args.jobs) as ex:
-                futures = [ex.submit(convert_group, group, args.bams_dir, args.out_dir,
-                                     args.bed, args.mapq, args.reference, regions)
-                           for group in groups.values()]
-                for fut in as_completed(futures):
-                    for result in fut.result():
-                        handle(*result)
+                futures = []
+                try:
+                    for group in groups.values():
+                        futures.append(ex.submit(convert_group, group, args.bams_dir, args.out_dir,
+                                                 args.bed, args.mapq, args.reference, regions))
+                    for fut in as_completed(futures):
+                        for result in fut.result():
+                            handle(*result)
+                except KeyboardInterrupt:
+                    for fut in futures:
+                        fut.cancel()
+                    # Python 3.9 has no public executor API to terminate active workers.
+                    for process in list(ex._processes.values()):
+                        try:
+                            process.terminate()
+                        except ProcessLookupError:
+                            pass
+                    raise
+        except KeyboardInterrupt:
+            sys.exit(130)
         except Exception as exc:
             print(f"Parallel execution failed ({exc}), running sequentially.")
             for fname in fnames:
