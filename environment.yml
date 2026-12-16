@@ -1,3 +1,4 @@
+name: MobiCNV
 channels:
   - conda-forge
 
@@ -9,3 +10,4 @@ dependencies:
     - xlsxwriter>=1.0.0
     - PyVCF3>=1.0.0
     - numpy>=1.0.0
+    - pysam
