@@ -105,19 +105,22 @@ def main():
             handle(*convert_one(fname, args.bams_dir, args.out_dir,
                                 args.bed, args.mapq, args.reference, regions))
     else:
+        handled = set()
         try:
             groups = {}
             for fname in fnames:
                 groups.setdefault(sample_name(fname), []).append(fname)
             with ProcessPoolExecutor(max_workers=args.jobs) as ex:
-                futures = []
+                futures = {}
                 try:
                     for group in groups.values():
-                        futures.append(ex.submit(convert_group, group, args.bams_dir, args.out_dir,
-                                                 args.bed, args.mapq, args.reference, regions))
+                        fut = ex.submit(convert_group, group, args.bams_dir, args.out_dir,
+                                        args.bed, args.mapq, args.reference, regions)
+                        futures[fut] = group
                     for fut in as_completed(futures):
-                        for result in fut.result():
+                        for fname, result in zip(futures[fut], fut.result()):
                             handle(*result)
+                            handled.add(fname)
                 except KeyboardInterrupt:
                     for fut in futures:
                         fut.cancel()
@@ -133,8 +136,9 @@ def main():
         except Exception as exc:
             print(f"Parallel execution failed ({exc}), running sequentially.")
             for fname in fnames:
-                handle(*convert_one(fname, args.bams_dir, args.out_dir,
-                                    args.bed, args.mapq, args.reference, regions))
+                if fname not in handled:
+                    handle(*convert_one(fname, args.bams_dir, args.out_dir,
+                                        args.bed, args.mapq, args.reference, regions))
 
     print(f"Done: {n_ok} converted, {n_skip} skipped")
 

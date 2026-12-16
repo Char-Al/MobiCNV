@@ -8,7 +8,7 @@ import tempfile
 import threading
 import time
 import unittest
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from unittest.mock import patch
 
 
@@ -94,6 +94,49 @@ class CoverageOutputTests(unittest.TestCase):
                 with open(os.path.join(out, "sample_coverage.tsv")) as fh:
                     self.assertEqual(fh.read(), "chr1\t0\t10\ttarget\t2.00\t+\t+\n")
                 self.assertIn("Done: 1 converted, 1 skipped", output.getvalue())
+
+    def test_parallel_failure_retries_only_unhandled_inputs(self):
+        class FailingExecutor:
+            def __init__(self, max_workers):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def submit(self, fn, group, *args):
+                future = Future()
+                if group[0] == "a.bam":
+                    future.set_result([(True, "converted a"), (False, "skipped a_S2")])
+                elif group[0] == "b.bam":
+                    future.set_exception(RuntimeError("worker failed"))
+                else:
+                    future.set_result([(True, "unhandled c")])
+                return future
+
+        with tempfile.TemporaryDirectory() as root:
+            bams = os.path.join(root, "bams")
+            os.mkdir(bams)
+            for name in ("a.bam", "a_S2.bam", "b.bam", "c.bam"):
+                open(os.path.join(bams, name), "w").close()
+            bed = os.path.join(root, "regions.bed")
+            with open(bed, "w") as fh:
+                fh.write("chr1\t0\t10\ttarget\n")
+            argv = ["mobicnv_bam2cov.py", "--bed", bed, "--bams-dir", bams,
+                    "--out-dir", os.path.join(root, "out"), "--jobs", "2"]
+            output = io.StringIO()
+            with patch.object(sys, "argv", argv), \
+                    patch.object(bam2cov, "ProcessPoolExecutor", FailingExecutor), \
+                    patch.object(bam2cov, "as_completed", side_effect=lambda futures: iter(futures)), \
+                    patch.object(bam2cov, "convert_one",
+                                 side_effect=lambda fname, *args: (True, f"retried {fname}")) as convert, \
+                    patch("sys.stdout", output):
+                bam2cov.main()
+            self.assertEqual([call.args[0] for call in convert.call_args_list], ["b.bam", "c.bam"])
+            self.assertIn("Done: 3 converted, 1 skipped", output.getvalue())
+            self.assertNotIn("unhandled c", output.getvalue())
 
     @unittest.skipUnless(os.name == "posix", "requires POSIX signals")
     def test_interrupt_stops_workers_and_queued_conversions(self):
