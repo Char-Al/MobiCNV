@@ -1,25 +1,16 @@
 #!/usr/bin/env python3
-# coding: utf-8
+import sys
+import csv
+import re
+import argparse
+import os
 
-# ==============================================================================
-
-# IMPORT LIBRARIES
-import sys        # system command
-import csv        # read, write csv
-import re        # regex
-import argparse    # for options
-import os        # for options
-# import pprint   # print data structure
 import numpy as np
 import xlsxwriter
 import vcf
 
-# ==============================================================================
 
-
-
-
-# funcion to build differents dicts from coverage files
+# function to build differents dicts from coverage files
 
 
 def build_dict(sample, line, region_number, prm, psm, key, chr_semaph):
@@ -61,7 +52,6 @@ def exon_mean(prm):
                     total += prm[coordinate][sample_other]['rawDoc']
                     sample_number += 1
                 full_total += prm[coordinate][sample_other]['rawDoc']
-            # regionMeanOtherSamples = total / sample_number
             prm[coordinate][sample_name]["regionMeanDoc"] = int(full_total / (sample_number+1))
             if sample_number > 0:
                 prm[coordinate][sample_name]["regionMeanOtherSamples"] = round(float(total / sample_number), 3)
@@ -136,7 +126,7 @@ def compute_ratio(psm, prm, region_number, VcfDir, variants, chr_type, het_high,
     # hom_high = 1.7
     # hom_low = 0.3
     xfactor = 2
-    # dev purpose
+    # counters for the printed summary below
     r = 0
     s = 0
     t = 0
@@ -144,7 +134,6 @@ def compute_ratio(psm, prm, region_number, VcfDir, variants, chr_type, het_high,
     v = 0
     w = 0
     for coordinate in prm:
-        # print(coordinate)
         for sample_name in prm[coordinate]:
             ratio = prm[coordinate][sample_name]["normalisedRatio"]
             if ratio < hom_low:
@@ -167,7 +156,6 @@ def compute_ratio(psm, prm, region_number, VcfDir, variants, chr_type, het_high,
                                 prm[coordinate][sample_name]["MobiAdvice"] = "Normal"
                                 vcf_semaph = 1
                                 r += 1
-                                # print(var_pos[0], coordinate[1], var_pos[1], coordinate[2], coordinate[3])
                                 break
                     if vcf_semaph == 0:
                         prm[coordinate][sample_name]["MobiAdvice"] = "HetDel"
@@ -184,16 +172,13 @@ def compute_ratio(psm, prm, region_number, VcfDir, variants, chr_type, het_high,
                             # chr must match
                             if var_pos[0] == coordinate[1] and int(var_pos[1]) >= int(coordinate[2]) and int(var_pos[1]) <= int(coordinate[3]) and sample_name in variants[var_pos]:
                                 if variants[var_pos][sample_name]['AB'] > 0.4 and variants[var_pos][sample_name]['AB'] < 0.6:
-                                    # if variants[var_pos][key] > 0.4 and variants[var_pos][key] < 0.6:
                                     prm[coordinate][sample_name]["MobiAdvice"] = "Normal"
                                     vcf_semaph = 1
                                     t += 1
-                                    # print(var_pos[0] + "-" + str(var_pos[1]) + "-" + sample_name + "-" + str(variants[var_pos][sample_name]['AB']));
                                     break
                     if vcf_semaph == 0:
                         prm[coordinate][sample_name]["MobiAdvice"] = "HetDup"
                         u += 1
-                    # prm[coordinate][sample_name]["MobiAdvice"] = "HetDup"
                 else:
                     prm[coordinate][sample_name]["MobiAdvice"] = "Normal"
     print(chr_type + " - HetDels: " + str(s) + " vcfed: " + str(r))
@@ -243,15 +228,6 @@ def add_conditionnal_format(worksheet, threshold, start, end):
          'icons': [{'criteria': '>=', 'type': 'number', 'value': 100},
         {'criteria': '<=',  'type': 'number', 'value': threshold}]}
     )
-    # xlsxwriter < 1.0.0 => cell formatting
-#     worksheet.conditional_format(cell_range, {'type': 'cell',
-#                                           'criteria': '>=',
-#                                           'value': threshold,
-#                                           'format': format2})
-#     worksheet.conditional_format(cell_range, {'type': 'cell',
-#                                           'criteria': '<',
-#                                           'value': threshold,
-#                                           'format': format1})
 #############
 
 # function to actually create result worksheets
@@ -267,8 +243,6 @@ def print_worksheet(name, last_col, last_col_2_hide, workbook, prm, quality, red
     i = j = 0
     # dict iterations
     for region in sorted(prm):
-        # j=col
-        # j=0
         if i == 0:
             # sheet headers
             headers = ("Region Number", "Chromosome", "Start", "End", "Annotation", "Mean DoC")
@@ -286,7 +260,6 @@ def print_worksheet(name, last_col, last_col_2_hide, workbook, prm, quality, red
                 worksheet.set_column(j+(4*number_of_file), j+(5*number_of_file), 10)
                 j += 1
             i += 1
-        # else:
         j = 0
         for row_header in region:
             worksheet.write(i, j, row_header)
@@ -311,8 +284,6 @@ def print_worksheet(name, last_col, last_col_2_hide, workbook, prm, quality, red
             worksheet.write(i, j+(2*number_of_file), prm[region][sample]["normalisedRegion"])
             worksheet.write(i, j+(3*number_of_file), prm[region][sample]["normalisedMeanOtherSamples"])
             worksheet.write(i, j+(4*number_of_file), prm[region][sample]["ratioStdev"])
-            # define cell style - default style5: just bold
-            # and prm[region][sample]["MobiAdvice"] != 'Normal'
             cell_style = styles[4]
             if quality == "global":
                 if region not in reduced_regions:
@@ -324,17 +295,6 @@ def print_worksheet(name, last_col, last_col_2_hide, workbook, prm, quality, red
                         reduced_regions[region] = prm[region]
                     elif prm[region][sample]["regionMeanDoc"] < 100:
                         low_cov_regions[region] = prm[region]
-            # LowCovSummary version
-            # if quality == "global" and prm[region][sample]["MobiAdvice"] != 'Normal':
-            #     if region not in reduced_regions:
-            #         #here we optionally check whether the sample's vcf contains heterozygous (PASS) variants in the region of interest
-            #         #here we check if number_of_sample > 4 and meanDoC all samples == 0 => we don't put that region in the summary sheet
-            #         if number_of_file <= 3:
-            #             reduced_regions[region] = prm[region]
-            #         elif prm[region][sample]["regionMeanDoc"] >= 100:
-            #             reduced_regions[region] = prm[region]
-            #         elif prm[region][sample]["regionMeanDoc"] >= 0:
-            #             low_cov_regions[region] = prm[region]
             if prm[region][sample]["MobiAdvice"] == "HomDel":
                 cell_style = styles[0]
             elif prm[region][sample]["MobiAdvice"] == "HetDel":
@@ -374,20 +334,11 @@ def build_parser():
 
 
 def main(argv=None):
-
-    # for developping purpose
-    # pp = pprint.PrettyPrinter(indent=4, depth=6)
-
     run(build_parser().parse_args(argv))
 
 
 def run(args):
-
     # Variables declaration
-    # print(args.path)
-    # sys.exit()
-    # if !args.input:
-    #    sys.exit('You must provide an input path, try python MobiCNV.py -h to get some help')
     if os.path.isdir(args.input):
         Path = args.input
     else:
@@ -407,12 +358,9 @@ def run(args):
         delim = "\t"
     if Panel == '':
         Panel = False
-    # if VcfDir == '':
-    #    VcfDir = False
     if os.path.isdir(VcfDir):
         vcf_list = os.listdir(VcfDir)
     else:
-        print
         VcfDir = False
     file_list = os.listdir(Path)
     number_of_file = 0
@@ -474,37 +422,23 @@ def run(args):
             # we build vcf dict if possible chr-pos => {sample, status (1)}
             if VcfDir is not False:
                 chr_reg = r'^chr'
-                # vcf_regexp = re.compile(r'.+\.vcf\.?g?z?$')
-                # vcf_regexp = re.compile(r'.+\.vcf$')
-                # vcf_gz_regexp = re.compile(r'.+\.vcf\.gz$')
                 for vcf_file in vcf_list:
                     found_sample = False
-                    # match_vcf = vcf_regexp.search(os.path.basename(vcf_file))
-                    # if re.match(vcf_regexp, os.path.basename(vcf_file)):
                     if vcf_file.lower().endswith('.vcf'):
-                        # if match_vcf:
-                        # print("Associated VCF: " + vcf_file)
-                        # vcf_reader = vcf.Reader(open(VcfDir + vcf_file, 'rb'))
-                        # b opens in binary mode - to be modified
                         vcf_reader = vcf.Reader(open(VcfDir + vcf_file, 'r'))
                     elif vcf_file.lower().endswith('.vcf.gz'):
-                        # elif re.match(vcf_gz_regexp, os.path.basename(vcf_file)):
                         vcf_reader = vcf.Reader(open(VcfDir + vcf_file, 'rb'))
                     else:
                         continue
                     test_record = next(vcf_reader)
-                    # if test_record.genotype(sample):
                     for vcf_calls in test_record.samples:
-                        # print(vcf_calls.sample)
                         if vcf_calls.sample == sample:
-                            # if sample in test_record.samples.sample:
                             # ok our sample is here  we can read the entire vcf
                             print("Associated VCF: " + vcf_file)
                             vcf_chr_semaph = False
                             for record in vcf_reader:
                                 # we store only heterozygous calls
                                 sample_call = record.genotype(sample)
-                                # if sample_call.is_het == True or (record.CHROM == 'chrX' or record.CHROM == 'X'): and record.FILTER == 'PASS'
                                 # FILTER PASS returns empty record.FILTER
                                 if sample_call.is_het is True and not record.FILTER:
                                     chrom = record.CHROM
@@ -514,28 +448,17 @@ def run(args):
                                         chrom = "chr" + chrom
                                     position = (chrom, record.POS)
                                     if position not in variants:
-                                        # variants[position] = {sample: 1}
                                         variants[position] = {sample: {"AB": 1}}
                                     else:
                                         variants[position].update({sample: {"AB": 1}})
                                     if hasattr(sample_call, 'AD') and sample_call['AD'][0] > 0 and sample_call['AD'][1] > 0:
                                         variant_ab = round(float(sample_call['AD'][1]) / (float(sample_call['AD'][0]) + float(sample_call['AD'][1])), 3)
                                         variants[position].update({sample: {"AB": variant_ab}})
-                                    # print(record.CHROM + "-" + str(record.POS) + "-" + str(sample) + "-" + str(record.heterozygosity) + "-" + str(sample_call['AD'][0]) + "-" + str(sample_call['AD']))
                             found_sample = True
                             break
                     if found_sample:
                         break
             print("")
-    #############
-
-    #############
-    # pprint.pprint(variants)
-    # sys.exit()
-
-
-
-    #############
     # we iterate sample dict to compute the global Doc
     for sample_name in per_sample_metrics:
             per_sample_metrics[sample_name]["meanRawDoc"] = per_sample_metrics[sample_name]["rawDocSum"]/ region_number
@@ -580,8 +503,6 @@ def run(args):
     if region_number_ChrY > 0:
         (per_sample_metrics_ChrY, per_region_metrics_ChrY) = compute_ratio(per_sample_metrics_ChrY, per_region_metrics_ChrY, region_number_ChrY, VcfDir, variants, 'ChrY', het_high, het_low, hom_high, hom_low)
 
-    # pp.pprint(per_region_metrics)
-    # sys.exit()
     #############
 
     #############
@@ -634,7 +555,6 @@ def run(args):
         print("ChrY worksheet...")
         (summary_regions, low_cov_summary_regions, panel_regions) = print_worksheet('Chromosome Y', last_col, last_col_2_hide, workbook, per_region_metrics_ChrY, 'global', summary_regions, panel_regions, low_cov_summary_regions, Panel, panel_list, per_sample_metrics_ChrX, styles, number_of_file)
 
-    # pp.pprint(summary_regions)
 
     print("Summary worksheet...")
     print_worksheet('Summary', last_col, last_col_2_hide, workbook, summary_regions, 'summary', '', '', '', '', '', per_sample_metrics_ChrX, styles, number_of_file)
@@ -644,7 +564,6 @@ def run(args):
     if Panel:
         print("Panel worksheet...")
         print_worksheet('Panel', last_col, last_col_2_hide, workbook, panel_regions, 'panel', '', '', '', '', '', per_sample_metrics_ChrX, styles, number_of_file)
-    # pp.pprint(per_sample_metrics_ChrX)
 
     workbook.close()
     sys.exit()
