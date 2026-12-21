@@ -38,15 +38,21 @@ def coverage(path, bed_path, mapq, reference):
     return sums
 
 
-def main():
-    ap = argparse.ArgumentParser()
+def build_parser():
+    ap = argparse.ArgumentParser(description="Generate MobiCNV coverage TSV files from BAM/CRAM files")
     ap.add_argument("--bed", required=True, help="BED file")
     ap.add_argument("--bams-dir", required=True, help="bams/crams directory")
     ap.add_argument("--out-dir", default="cov", help="output dir (default: cov)")
     ap.add_argument("--mapq", type=int, default=30, help="MAPQ min (default 30)")
     ap.add_argument("--reference", help="FASTA (needed for cram files)")
-    args = ap.parse_args()
+    return ap
 
+
+def main(argv=None):
+    run(build_parser().parse_args(argv))
+
+
+def run(args):
     if not os.path.isdir(args.bams_dir):
         sys.exit(f"Directory not found : {args.bams_dir}")
     os.makedirs(args.out_dir, exist_ok=True)

@@ -12,10 +12,11 @@ $cd MobiCNV
 $pip install .
 ```
 
-This installs the MobiCNV package together with all its dependencies ([xlsxwriter](http://xlsxwriter.readthedocs.io/), [numpy](https://pypi.org/project/numpy/), [PyVCF](http://pyvcf.rtfd.org/) and [pysam](https://pysam.readthedocs.io/)) and adds two commands to your PATH:
+This installs the MobiCNV package together with all its dependencies ([xlsxwriter](http://xlsxwriter.readthedocs.io/), [numpy](https://pypi.org/project/numpy/), [PyVCF](http://pyvcf.rtfd.org/) and [pysam](https://pysam.readthedocs.io/)) and adds one command to your PATH:
 
-- `mobicnv`: compute CNV predictions from coverage files
-- `mobicnv-bam2cov`: generate MobiCNV coverage files from BAM/CRAM files (replaces the samtools bedcov command below)
+- `mobicnv`: the MobiCNV command line tool, with two subcommands:
+  - `mobicnv coverage`: generate MobiCNV coverage TSV files from BAM/CRAM files (replaces the samtools bedcov command below)
+  - `mobicnv calling`: compute CNV predictions from coverage files
 
 Alternatively, install from GitHub directly:
 
@@ -56,10 +57,10 @@ If you use another commercial pipeline, or, better, a custom pipeline, you just 
 $samtools bedcov -Q 30 Intervals.bed sample.bam | sort -k1,1 -k2,2n -k3,3n | awk 'BEGIN {OFS="\t"}{a=($3-$2+1);b=($7/a);print $1,$2,$3,$4,b,"+","+"}' > sample_coverage.tsv
 ```
 
-Or, without samtools, with the `mobicnv-bam2cov` command installed with the package (it reproduces the command above using pysam, and processes a whole directory of BAM/CRAM files, optionally in parallel):
+Or, without samtools, with the `mobicnv coverage` subcommand installed with the package (it reproduces the command above using pysam, and processes a whole directory of BAM/CRAM files):
 
 ```bash
-$mobicnv-bam2cov --bed Intervals.bed --bams-dir path/to/bams/ --out-dir path/to/coverage/files/directory/
+$mobicnv coverage --bed Intervals.bed --bams-dir path/to/bams/ --out-dir path/to/coverage/files/directory/
 ```
 
 Please note that in the command above, the awk part b=($7/a) should be changed depending on your original BED file. The rule is simple: if your original BED has 4 columns, then you should replace $7 with $5, one column more than the number of columns present in the original BED (count beginning at 1).
@@ -94,7 +95,7 @@ You can optionally provide a path to a directory containing your sample's VCFs. 
 ## Run
 
 ```bash
-$mobicnv -i path/to/coverage/files/directory/ -t [tsv|csv] [-p path/to/gene/panel/file.txt -o output_file.xlsx -v path/to/vcfs/directory/]
+$mobicnv calling -i path/to/coverage/files/directory/ -t [tsv|csv] [-p path/to/gene/panel/file.txt -o output_file.xlsx -v path/to/vcfs/directory/]
 ```
 
 ## Output

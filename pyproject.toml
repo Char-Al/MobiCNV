@@ -25,8 +25,7 @@ dependencies = [
 Homepage = "https://mobidic.github.io/MobiCNV/"
 
 [project.scripts]
-mobicnv = "mobicnv.core:main"
-mobicnv-bam2cov = "mobicnv.bam2cov:main"
+mobicnv = "mobicnv.cli:main"
 
 [tool.setuptools]
 packages = ["mobicnv"]
