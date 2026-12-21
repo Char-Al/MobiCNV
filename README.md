@@ -2,25 +2,33 @@
 CNV analysis based on the depth of coverage for gene panels and exomes from Miseq Reporter, Local Run Manager data or samtools (see below)
 
 ## Installation
-[MobiCNV](https://mobidic.github.io/MobiCNV/) is a simple python script, which runs on python > 2.5 or 3 (tested on 2.7 and 3.5 and above)
+[MobiCNV](https://mobidic.github.io/MobiCNV/) is a python package, which runs on python >= 3.9
 
-### clone MobiCNV and install dependancies
+### Install with pip (recommended)
 
 ```bash
-$cd /where/you/want/to/install
 $git clone https://github.com/mobidic/MobiCNV
 $cd MobiCNV
-$pip install -r requirements.txt
+$pip install .
 ```
 
-### Required modules
+This installs the MobiCNV package together with all its dependencies ([xlsxwriter](http://xlsxwriter.readthedocs.io/), [numpy](https://pypi.org/project/numpy/), [PyVCF](http://pyvcf.rtfd.org/) and [pysam](https://pysam.readthedocs.io/)) and adds one command to your PATH:
 
-If you successfully ran the requirements file (see above), you don't need the following, otherwise:
+- `mobicnv`: the MobiCNV command line tool, with two subcommands:
+  - `mobicnv coverage`: generate MobiCNV coverage TSV files from BAM/CRAM files (replaces the samtools bedcov command below)
+  - `mobicnv calling`: compute CNV predictions from coverage files
 
-MobiCNV requires the [xlxswriter](http://xlsxwriter.readthedocs.io/) , [numpy](https://pypi.org/project/numpy/) and [PyVCF](http://pyvcf.rtfd.org/) python modules:
+Alternatively, install from GitHub directly:
 
 ```bash
-$pip install xlsxwriter numpy PyVCF
+$pip install git+https://github.com/mobidic/MobiCNV
+```
+
+A conda environment file is also provided:
+
+```bash
+$conda env create -f environment.yml
+$conda activate MobiCNV
 ```
 
 ## Inputs
@@ -47,6 +55,12 @@ If you use another commercial pipeline, or, better, a custom pipeline, you just 
 
 ```bash
 $samtools bedcov -Q 30 Intervals.bed sample.bam | sort -k1,1 -k2,2n -k3,3n | awk 'BEGIN {OFS="\t"}{a=($3-$2+1);b=($7/a);print $1,$2,$3,$4,b,"+","+"}' > sample_coverage.tsv
+```
+
+Or, without samtools, with the `mobicnv coverage` subcommand installed with the package (it reproduces the command above using pysam, and processes a whole directory of BAM/CRAM files):
+
+```bash
+$mobicnv coverage --bed Intervals.bed --bams-dir path/to/bams/ --out-dir path/to/coverage/files/directory/
 ```
 
 Please note that in the command above, the awk part b=($7/a) should be changed depending on your original BED file. The rule is simple: if your original BED has 4 columns, then you should replace $7 with $5, one column more than the number of columns present in the original BED (count beginning at 1).
@@ -81,7 +95,7 @@ You can optionally provide a path to a directory containing your sample's VCFs. 
 ## Run
 
 ```bash
-$python MobiCNV.py -i path/to/coverage/files/directory/ -t [tsv|csv] [-p path/to/gene/panel/file.txt -o output_file.xlsx -v path/to/vcfs/directory/]
+$mobicnv calling -i path/to/coverage/files/directory/ -t [tsv|csv] [-p path/to/gene/panel/file.txt -o output_file.xlsx -v path/to/vcfs/directory/]
 ```
 
 ## Output

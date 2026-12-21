@@ -23,7 +23,7 @@ def read_bed(path):
     return regions
 
 
-def coverage(path, bed_path, mapq, reference):
+def coverage(path, bed_path, mapq, reference, regions):
     args = ["-Q", str(mapq)]
     if reference:
         args += ["--reference", reference]
@@ -31,22 +31,30 @@ def coverage(path, bed_path, mapq, reference):
     out = pysam.bedcov(*args)
     if isinstance(out, bytes):
         out = out.decode()
-    regions = read_bed(bed_path)
+    lines = out.strip().split("\n")
+    if len(lines) != len(regions):
+        sys.exit(f"bedcov returned {len(lines)} lines for {len(regions)} BED regions, check {path}")
     sums = {}
-    for region, line in zip(regions, out.strip().split("\n")):
+    for region, line in zip(regions, lines):
         sums[region] = int(line.rsplit("\t", 1)[1])
     return sums
 
 
-def main():
-    ap = argparse.ArgumentParser()
+def build_parser():
+    ap = argparse.ArgumentParser(description="Generate MobiCNV coverage TSV files from BAM/CRAM files")
     ap.add_argument("--bed", required=True, help="BED file")
     ap.add_argument("--bams-dir", required=True, help="bams/crams directory")
     ap.add_argument("--out-dir", default="cov", help="output dir (default: cov)")
     ap.add_argument("--mapq", type=int, default=30, help="MAPQ min (default 30)")
     ap.add_argument("--reference", help="FASTA (needed for cram files)")
-    args = ap.parse_args()
+    return ap
 
+
+def main(argv=None):
+    run(build_parser().parse_args(argv))
+
+
+def run(args):
     if not os.path.isdir(args.bams_dir):
         sys.exit(f"Directory not found : {args.bams_dir}")
     os.makedirs(args.out_dir, exist_ok=True)
@@ -61,10 +69,10 @@ def main():
     for fname in fnames:
         path = os.path.join(args.bams_dir, fname)
         sample = re.sub(r"\.(bam|cram)$", "", fname, flags=re.I)
-        sample = sample.rsplit("_S", 1)[0] if "_S" in sample else sample
+        sample = re.sub(r"_S\d{1,2}$", "", sample)
 
         try:
-            sums = coverage(path, args.bed, args.mapq, args.reference)
+            sums = coverage(path, args.bed, args.mapq, args.reference, regions)
         except Exception as exc:
             print(f"File ignored {fname} ({exc})")
             n_skip += 1
