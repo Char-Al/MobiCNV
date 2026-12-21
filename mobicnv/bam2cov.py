@@ -23,7 +23,7 @@ def read_bed(path):
     return regions
 
 
-def coverage(path, bed_path, mapq, reference):
+def coverage(path, bed_path, mapq, reference, regions):
     args = ["-Q", str(mapq)]
     if reference:
         args += ["--reference", reference]
@@ -31,9 +31,11 @@ def coverage(path, bed_path, mapq, reference):
     out = pysam.bedcov(*args)
     if isinstance(out, bytes):
         out = out.decode()
-    regions = read_bed(bed_path)
+    lines = out.strip().split("\n")
+    if len(lines) != len(regions):
+        sys.exit(f"bedcov returned {len(lines)} lines for {len(regions)} BED regions, check {path}")
     sums = {}
-    for region, line in zip(regions, out.strip().split("\n")):
+    for region, line in zip(regions, lines):
         sums[region] = int(line.rsplit("\t", 1)[1])
     return sums
 
@@ -67,10 +69,10 @@ def run(args):
     for fname in fnames:
         path = os.path.join(args.bams_dir, fname)
         sample = re.sub(r"\.(bam|cram)$", "", fname, flags=re.I)
-        sample = sample.rsplit("_S", 1)[0] if "_S" in sample else sample
+        sample = re.sub(r"_S\d{1,2}$", "", sample)
 
         try:
-            sums = coverage(path, args.bed, args.mapq, args.reference)
+            sums = coverage(path, args.bed, args.mapq, args.reference, regions)
         except Exception as exc:
             print(f"File ignored {fname} ({exc})")
             n_skip += 1
