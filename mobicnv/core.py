@@ -4,6 +4,7 @@ import csv
 import re
 import argparse
 import os
+from itertools import chain
 
 import numpy as np
 import xlsxwriter
@@ -400,7 +401,7 @@ def run(args):
             # 2 dicts, one per sample for global metrics and one more detailed for per region metrics
             # Each dict type (region, sample) is in fact composed of up to 3 dicts, one for autosomes, one for chrX, and one for chrY
             # coz more simple to handle when writing in separate tabs in excel
-            with open(Path + i, 'r') as csvfile:
+            with open(os.path.join(Path, i), 'r') as csvfile:
                 csvreader = csv.reader(csvfile, delimiter =delim)
                 for line in csvreader:
                     line = [w.replace(',', '.') for w in line]
@@ -425,37 +426,41 @@ def run(args):
                 for vcf_file in vcf_list:
                     found_sample = False
                     if vcf_file.lower().endswith('.vcf'):
-                        vcf_reader = vcf.Reader(open(VcfDir + vcf_file, 'r'))
+                        vcf_handle = open(os.path.join(VcfDir, vcf_file), 'r')
                     elif vcf_file.lower().endswith('.vcf.gz'):
-                        vcf_reader = vcf.Reader(open(VcfDir + vcf_file, 'rb'))
+                        vcf_handle = open(os.path.join(VcfDir, vcf_file), 'rb')
                     else:
                         continue
-                    test_record = next(vcf_reader)
-                    for vcf_calls in test_record.samples:
-                        if vcf_calls.sample == sample:
-                            # ok our sample is here  we can read the entire vcf
-                            print("Associated VCF: " + vcf_file)
-                            vcf_chr_semaph = False
-                            for record in vcf_reader:
-                                # we store only heterozygous calls
-                                sample_call = record.genotype(sample)
-                                # FILTER PASS returns empty record.FILTER
-                                if sample_call.is_het is True and not record.FILTER:
-                                    chrom = record.CHROM
-                                    if not re.match(chr_reg, chrom):
-                                        vcf_chr_semaph = True
-                                    if vcf_chr_semaph:
-                                        chrom = "chr" + chrom
-                                    position = (chrom, record.POS)
-                                    if position not in variants:
-                                        variants[position] = {sample: {"AB": 1}}
-                                    else:
-                                        variants[position].update({sample: {"AB": 1}})
-                                    if hasattr(sample_call, 'AD') and sample_call['AD'][0] > 0 and sample_call['AD'][1] > 0:
-                                        variant_ab = round(float(sample_call['AD'][1]) / (float(sample_call['AD'][0]) + float(sample_call['AD'][1])), 3)
-                                        variants[position].update({sample: {"AB": variant_ab}})
-                            found_sample = True
-                            break
+                    with vcf_handle:
+                        vcf_reader = vcf.Reader(vcf_handle)
+                        test_record = next(vcf_reader, None)
+                        if test_record is None:
+                            continue
+                        for vcf_calls in test_record.samples:
+                            if vcf_calls.sample == sample:
+                                # ok our sample is here  we can read the entire vcf
+                                print("Associated VCF: " + vcf_file)
+                                vcf_chr_semaph = False
+                                for record in chain((test_record,), vcf_reader):
+                                    # we store only heterozygous calls
+                                    sample_call = record.genotype(sample)
+                                    # FILTER PASS returns empty record.FILTER
+                                    if sample_call.is_het is True and not record.FILTER:
+                                        chrom = record.CHROM
+                                        if not re.match(chr_reg, chrom):
+                                            vcf_chr_semaph = True
+                                        if vcf_chr_semaph:
+                                            chrom = "chr" + chrom
+                                        position = (chrom, record.POS)
+                                        if position not in variants:
+                                            variants[position] = {sample: {"AB": 1}}
+                                        else:
+                                            variants[position].update({sample: {"AB": 1}})
+                                        if hasattr(sample_call, 'AD') and sample_call['AD'][0] > 0 and sample_call['AD'][1] > 0:
+                                            variant_ab = round(float(sample_call['AD'][1]) / (float(sample_call['AD'][0]) + float(sample_call['AD'][1])), 3)
+                                            variants[position].update({sample: {"AB": variant_ab}})
+                                found_sample = True
+                                break
                     if found_sample:
                         break
             print("")
@@ -509,10 +514,8 @@ def run(args):
     # We build a small list of genes of interest
     panel_list = []
     if Panel:
-        panel = open(Panel, 'r')
-        # panelreader = csv.DictReader(panel, delimiter='\t')
-        for gene in panel:
-            panel_list.append(gene.rstrip())
+        with open(Panel, 'r') as panel:
+            panel_list = [gene.rstrip() for gene in panel]
     ###########
 
     ###########
