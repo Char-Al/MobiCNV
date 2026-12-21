@@ -63,7 +63,7 @@ def exon_mean(prm):
 #############
 
 
-def compute_ratio(psm, prm, region_number, VcfDir, variants, chr_type, het_high, het_low, hom_high, hom_low):
+def compute_ratio(psm, prm, region_number, VcfDir, variants, chr_type, het_high, het_low, hom_high, hom_low, ab_min, ab_max, xfactor):
     # loop to compute per region the mean coverage of all regions except the ROI
     for sample_name in psm:
         psm[sample_name]["regionMeanOtherSamplesSum"] = 0
@@ -122,11 +122,6 @@ def compute_ratio(psm, prm, region_number, VcfDir, variants, chr_type, het_high,
     # between 1.2 and 1.7 =>supect het del then
     #    between 1 and 1+2.5sigma => normal
     #    >1+2.5sigma => het dup
-    # het_high = 1.3
-    # het_low = 0.7
-    # hom_high = 1.7
-    # hom_low = 0.3
-    xfactor = 2
     # counters for the printed summary below
     r = 0
     s = 0
@@ -172,7 +167,7 @@ def compute_ratio(psm, prm, region_number, VcfDir, variants, chr_type, het_high,
                         for var_pos in variants:
                             # chr must match
                             if var_pos[0] == coordinate[1] and int(var_pos[1]) >= int(coordinate[2]) and int(var_pos[1]) <= int(coordinate[3]) and sample_name in variants[var_pos]:
-                                if variants[var_pos][sample_name]['AB'] > 0.4 and variants[var_pos][sample_name]['AB'] < 0.6:
+                                if ab_min < variants[var_pos][sample_name]['AB'] < ab_max:
                                     prm[coordinate][sample_name]["MobiAdvice"] = "Normal"
                                     vcf_semaph = 1
                                     t += 1
@@ -234,7 +229,7 @@ def add_conditionnal_format(worksheet, threshold, start, end):
 # function to actually create result worksheets
 
 
-def print_worksheet(name, last_col, last_col_2_hide, workbook, prm, quality, reduced_regions, panel_regions, low_cov_regions, Panel, panel_list, psmX, styles, number_of_file):
+def print_worksheet(name, last_col, last_col_2_hide, workbook, prm, quality, reduced_regions, panel_regions, low_cov_regions, Panel, panel_list, psmX, styles, number_of_file, doc_threshold):
     # sheet creation
     worksheet = workbook.add_worksheet(str(name))
     format_sheet(worksheet, last_col, styles)
@@ -292,9 +287,9 @@ def print_worksheet(name, last_col, last_col_2_hide, workbook, prm, quality, red
                     # here we check if number_of_sample > 4 and meanDoC all samples == 0 => we don't put that region in the summary sheet
                     if number_of_file <= 3 and prm[region][sample]["MobiAdvice"] != 'Normal':
                         reduced_regions[region] = prm[region]
-                    elif prm[region][sample]["regionMeanDoc"] >= 100 and prm[region][sample]["MobiAdvice"] != 'Normal':
+                    elif prm[region][sample]["regionMeanDoc"] >= doc_threshold and prm[region][sample]["MobiAdvice"] != 'Normal':
                         reduced_regions[region] = prm[region]
-                    elif prm[region][sample]["regionMeanDoc"] < 100:
+                    elif prm[region][sample]["regionMeanDoc"] < doc_threshold:
                         low_cov_regions[region] = prm[region]
             if prm[region][sample]["MobiAdvice"] == "HomDel":
                 cell_style = styles[0]
@@ -331,6 +326,12 @@ def build_parser():
     parser.add_argument('-hede', '--het-del', type=float, default='0.7', help='Threshold for heterozygous deletion ratio. Default 0.7.')
     parser.add_argument('-hodu', '--hom-dup', type=float, default='1.7', help='Threshold for homozygous duplication ratio. Default 1.7.')
     parser.add_argument('-hode', '--hom-del', type=float, default='0.3', help='Threshold for homozygous deletion ratio. Default 0.3.')
+    parser.add_argument('-gr', '--gender-ratio', type=float, default=0.65, help='Minimum X over autosomes mean depth ratio to predict a female gender. Default 0.65.')
+    parser.add_argument('-ywf', '--y-warning-fraction', type=float, default=0.02, help='Minimum fraction of the autosomal mean depth reached on chrY to trigger the gender inconsistency warning. Default 0.02.')
+    parser.add_argument('-abmin', '--ab-min', type=float, default=0.4, help='Minimum allele balance of a heterozygous variant to rescue a suspected hetdup. Default 0.4.')
+    parser.add_argument('-abmax', '--ab-max', type=float, default=0.6, help='Maximum allele balance of a heterozygous variant to rescue a suspected hetdup. Default 0.6.')
+    parser.add_argument('-dt', '--doc-threshold', type=float, default=100, help='Mean depth of coverage above which a non-normal region goes to the summary sheet instead of the low coverage sheet. Default 100.')
+    parser.add_argument('-xf', '--xfactor', type=float, default=2.0, help='Number of ratio standard deviations used in the dynamic thresholds between het and hom calls. Default 2.')
     return parser
 
 
@@ -352,6 +353,12 @@ def run(args):
     het_low = args.het_del
     hom_high = args.hom_dup
     hom_low = args.hom_del
+    gender_ratio = args.gender_ratio
+    y_warning_fraction = args.y_warning_fraction
+    ab_min = args.ab_min
+    ab_max = args.ab_max
+    doc_threshold = args.doc_threshold
+    xfactor = args.xfactor
     ext = "csv"
     delim = ","
     if Type == "tsv":
@@ -476,15 +483,15 @@ def run(args):
             print(sample_name)
             per_sample_metrics_ChrX[sample_name]["xratio"] = round(float(per_sample_metrics_ChrX[sample_name]["meanRawDoc"] / per_sample_metrics[sample_name]["meanRawDoc"]), 3)
             per_sample_metrics_ChrX[sample_name]["gender"] = "male"
-            if (per_sample_metrics_ChrX[sample_name]["xratio"] > 0.65):
+            if (per_sample_metrics_ChrX[sample_name]["xratio"] > gender_ratio):
                 per_sample_metrics_ChrX[sample_name]["gender"] = "female"
     if region_number_ChrY > 0:
         for sample_name in per_sample_metrics_ChrY:
             per_sample_metrics_ChrY[sample_name]["meanRawDoc"] = per_sample_metrics_ChrY[sample_name]["rawDocSum"]/ region_number_ChrY
             # if (per_sample_metrics_ChrY[sample_name]["meanRawDoc"] > 1 and per_sample_metrics_ChrX[sample_name]["gender"] != "male"):
             # changed 20260701 we want at least Y depth > 2% autosomes depth to trigger the warning, instead of 1X mean on Y
-            if (per_sample_metrics_ChrY[sample_name]["meanRawDoc"] > 0.02 * per_sample_metrics[sample_name]["meanRawDoc"]) and (per_sample_metrics_ChrX[sample_name]["gender"] != "male"):
-                print("\nWARNING Gender inconsistancy for " + sample_name + " reads on Y chr with X ratio > 0.65\n")
+            if (per_sample_metrics_ChrY[sample_name]["meanRawDoc"] > y_warning_fraction * per_sample_metrics[sample_name]["meanRawDoc"]) and (per_sample_metrics_ChrX[sample_name]["gender"] != "male"):
+                print("\nWARNING Gender inconsistency for " + sample_name + ": reads on Y chr while predicted female\n")
                 per_sample_metrics_ChrX[sample_name]["gender"] = "male/female"
     #############
 
@@ -502,11 +509,11 @@ def run(args):
     # we iterate sample dict to compute mean sum per sample
     # except for the pateint's current region - added to patient dict
 
-    (per_sample_metrics, per_region_metrics) = compute_ratio(per_sample_metrics, per_region_metrics, region_number, VcfDir, variants, 'Autosomes', het_high, het_low, hom_high, hom_low)
+    (per_sample_metrics, per_region_metrics) = compute_ratio(per_sample_metrics, per_region_metrics, region_number, VcfDir, variants, 'Autosomes', het_high, het_low, hom_high, hom_low, ab_min, ab_max, xfactor)
     if region_number_ChrX > 0:
-        (per_sample_metrics_ChrX, per_region_metrics_ChrX) = compute_ratio(per_sample_metrics_ChrX, per_region_metrics_ChrX, region_number_ChrX, VcfDir, variants, 'ChrX', het_high, het_low, hom_high, hom_low)
+        (per_sample_metrics_ChrX, per_region_metrics_ChrX) = compute_ratio(per_sample_metrics_ChrX, per_region_metrics_ChrX, region_number_ChrX, VcfDir, variants, 'ChrX', het_high, het_low, hom_high, hom_low, ab_min, ab_max, xfactor)
     if region_number_ChrY > 0:
-        (per_sample_metrics_ChrY, per_region_metrics_ChrY) = compute_ratio(per_sample_metrics_ChrY, per_region_metrics_ChrY, region_number_ChrY, VcfDir, variants, 'ChrY', het_high, het_low, hom_high, hom_low)
+        (per_sample_metrics_ChrY, per_region_metrics_ChrY) = compute_ratio(per_sample_metrics_ChrY, per_region_metrics_ChrY, region_number_ChrY, VcfDir, variants, 'ChrY', het_high, het_low, hom_high, hom_low, ab_min, ab_max, xfactor)
 
     #############
 
@@ -549,24 +556,24 @@ def run(args):
     low_cov_summary_regions = {}
     panel_regions = {}
 
-    (summary_regions, low_cov_summary_regions, panel_regions) = print_worksheet('Autosomes', last_col, last_col_2_hide, workbook, per_region_metrics, 'global', summary_regions, panel_regions, low_cov_summary_regions, Panel, panel_list, per_sample_metrics_ChrX, styles, number_of_file)
+    (summary_regions, low_cov_summary_regions, panel_regions) = print_worksheet('Autosomes', last_col, last_col_2_hide, workbook, per_region_metrics, 'global', summary_regions, panel_regions, low_cov_summary_regions, Panel, panel_list, per_sample_metrics_ChrX, styles, number_of_file, doc_threshold)
 
     if region_number_ChrX > 0:
         print("ChrX worksheet...")
-        (summary_regions, low_cov_summary_regions, panel_regions) = print_worksheet('Chromosome X', last_col, last_col_2_hide, workbook, per_region_metrics_ChrX, 'global', summary_regions, panel_regions, low_cov_summary_regions, Panel, panel_list, per_sample_metrics_ChrX, styles, number_of_file)
+        (summary_regions, low_cov_summary_regions, panel_regions) = print_worksheet('Chromosome X', last_col, last_col_2_hide, workbook, per_region_metrics_ChrX, 'global', summary_regions, panel_regions, low_cov_summary_regions, Panel, panel_list, per_sample_metrics_ChrX, styles, number_of_file, doc_threshold)
     if region_number_ChrY > 0:
         print("ChrY worksheet...")
-        (summary_regions, low_cov_summary_regions, panel_regions) = print_worksheet('Chromosome Y', last_col, last_col_2_hide, workbook, per_region_metrics_ChrY, 'global', summary_regions, panel_regions, low_cov_summary_regions, Panel, panel_list, per_sample_metrics_ChrX, styles, number_of_file)
+        (summary_regions, low_cov_summary_regions, panel_regions) = print_worksheet('Chromosome Y', last_col, last_col_2_hide, workbook, per_region_metrics_ChrY, 'global', summary_regions, panel_regions, low_cov_summary_regions, Panel, panel_list, per_sample_metrics_ChrX, styles, number_of_file, doc_threshold)
 
 
     print("Summary worksheet...")
-    print_worksheet('Summary', last_col, last_col_2_hide, workbook, summary_regions, 'summary', '', '', '', '', '', per_sample_metrics_ChrX, styles, number_of_file)
+    print_worksheet('Summary', last_col, last_col_2_hide, workbook, summary_regions, 'summary', '', '', '', '', '', per_sample_metrics_ChrX, styles, number_of_file, doc_threshold)
     if len(low_cov_summary_regions) > 0:
         print("Low Coverage Summary Worksheet...")
-        print_worksheet('LowCovRegions', last_col, last_col_2_hide, workbook, low_cov_summary_regions, 'low_cov_summary', '', '', '', '', '', per_sample_metrics_ChrX, styles, number_of_file)
+        print_worksheet('LowCovRegions', last_col, last_col_2_hide, workbook, low_cov_summary_regions, 'low_cov_summary', '', '', '', '', '', per_sample_metrics_ChrX, styles, number_of_file, doc_threshold)
     if Panel:
         print("Panel worksheet...")
-        print_worksheet('Panel', last_col, last_col_2_hide, workbook, panel_regions, 'panel', '', '', '', '', '', per_sample_metrics_ChrX, styles, number_of_file)
+        print_worksheet('Panel', last_col, last_col_2_hide, workbook, panel_regions, 'panel', '', '', '', '', '', per_sample_metrics_ChrX, styles, number_of_file, doc_threshold)
 
     workbook.close()
     sys.exit()
