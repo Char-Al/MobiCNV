@@ -2,3 +2,5 @@
 .DS_Store
 dev/
 nohup.out
+*.egg-info/
+build/
