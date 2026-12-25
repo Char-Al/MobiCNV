@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import bisect
 import os
 import re
 import sys
@@ -21,6 +22,62 @@ def read_bed(path):
     if not regions:
         sys.exit(f"Error with bed (empty or corrupted file): {path}")
     return regions
+
+
+def read_gtf(path, feature, attribute):
+    """Reads a GTF -> {chrom: (starts, [(gstart, gend, value)...], max_feature_len)}.
+
+    GTF coordinates are 1-based inclusive, stored here as 0-based half-open
+    like the BED. Features of another type and records without the attribute
+    are skipped.
+    """
+    index = {}
+    attr_re = re.compile(attribute + r' "([^"]+)"')
+    with open(path) as fh:
+        for line in fh:
+            if line.startswith("#"):
+                continue
+            cols = line.rstrip("\n").split("\t")
+            if len(cols) < 9 or cols[2] != feature:
+                continue
+            match = attr_re.search(cols[8])
+            if not match:
+                continue
+            chrom, start, end = cols[0], int(cols[3]) - 1, int(cols[4])
+            index.setdefault(chrom, []).append((start, end, match.group(1)))
+    indexed = {}
+    for chrom, feats in index.items():
+        feats.sort()
+        max_len = max(gend - gstart for gstart, gend, _ in feats)
+        indexed[chrom] = ([gstart for gstart, _, _ in feats], feats, max_len)
+    if not indexed:
+        sys.exit(f"No {feature} records with attribute {attribute} in {path}")
+    return indexed
+
+
+def annotate_regions(regions, gtf):
+    """Replaces each region name with the comma-joined attribute values of the
+    overlapping GTF features (chromosome prefix chr-alias tolerant). Regions
+    without overlap keep their BED name."""
+    annotated = []
+    for (chrom, start, end, name) in regions:
+        if chrom.startswith("chr"):
+            chroms = [chrom, chrom[3:]]
+        else:
+            chroms = [chrom, "chr" + chrom]
+        values = set()
+        for key in chroms:
+            entry = gtf.get(key)
+            if not entry:
+                continue
+            starts, feats, max_len = entry
+            lo = bisect.bisect_left(starts, start - max_len)
+            hi = bisect.bisect_left(starts, end)
+            for (gstart, gend, value) in feats[lo:hi]:
+                if gstart < end and gend > start:
+                    values.add(value)
+        annotated.append((chrom, start, end, ",".join(sorted(values)) if values else name))
+    return annotated
 
 
 def coverage(path, bed_path, mapq, reference, regions):
@@ -47,6 +104,9 @@ def build_parser():
     ap.add_argument("--out-dir", default="cov", help="output dir (default: cov)")
     ap.add_argument("--mapq", type=int, default=30, help="MAPQ min (default 30)")
     ap.add_argument("--reference", help="FASTA (needed for cram files)")
+    ap.add_argument("--gtf", help="GTF used to fill the Annotation column (comma-joined attribute values of overlapping features) instead of the BED name column; regions without overlap keep their BED name")
+    ap.add_argument("--gtf-feature", default="exon", help="GTF feature type used for the annotation (default: exon)")
+    ap.add_argument("--gtf-attribute", default="gene_name", help="GTF attribute used for the annotation (default: gene_name)")
     return ap
 
 
@@ -60,6 +120,9 @@ def run(args):
     os.makedirs(args.out_dir, exist_ok=True)
 
     regions = read_bed(args.bed)
+    if args.gtf:
+        gtf = read_gtf(args.gtf, args.gtf_feature, args.gtf_attribute)
+        regions = annotate_regions(regions, gtf)
     fnames = [f for f in sorted(os.listdir(args.bams_dir))
               if f.lower().endswith((".bam", ".cram"))]
     if not fnames:
