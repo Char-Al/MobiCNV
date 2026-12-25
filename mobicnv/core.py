@@ -332,6 +332,7 @@ def build_parser():
     parser.add_argument('-abmax', '--ab-max', type=float, default=0.6, help='Maximum allele balance of a heterozygous variant to rescue a suspected hetdup. Default 0.6.')
     parser.add_argument('-dt', '--doc-threshold', type=float, default=100, help='Mean depth of coverage above which a non-normal region goes to the summary sheet instead of the low coverage sheet. Default 100.')
     parser.add_argument('-xf', '--xfactor', type=float, default=2.0, help='Number of ratio standard deviations used in the dynamic thresholds between het and hom calls. Default 2.')
+    parser.add_argument('-pd', '--plot-dir', default='', help='Directory where per-sample CNV profile PNGs are written and embedded in a Plots worksheet. Default: no plots.')
     return parser
 
 
@@ -515,6 +516,15 @@ def run(args):
     if region_number_ChrY > 0:
         (per_sample_metrics_ChrY, per_region_metrics_ChrY) = compute_ratio(per_sample_metrics_ChrY, per_region_metrics_ChrY, region_number_ChrY, VcfDir, variants, 'ChrY', het_high, het_low, hom_high, hom_low, ab_min, ab_max, xfactor)
 
+    plot_images = []
+    if args.plot_dir:
+        from mobicnv import plots
+        print("\nBuilding CNV profile plots:")
+        plot_images = plots.make_plots(args.plot_dir, per_region_metrics,
+                                       per_region_metrics_ChrX, per_region_metrics_ChrY,
+                                       {"het_low": het_low, "het_high": het_high,
+                                        "hom_low": hom_low, "hom_high": hom_high})
+
     #############
 
     #############
@@ -574,6 +584,11 @@ def run(args):
     if Panel:
         print("Panel worksheet...")
         print_worksheet('Panel', last_col, last_col_2_hide, workbook, panel_regions, 'panel', '', '', '', '', '', per_sample_metrics_ChrX, styles, number_of_file, doc_threshold)
+    if plot_images:
+        print("Plots worksheet...")
+        plots_sheet = workbook.add_worksheet("Plots")
+        for row, (sample, png) in enumerate(plot_images):
+            plots_sheet.insert_image(row * 21, 0, png, {"x_scale": 0.85, "y_scale": 0.85})
 
     workbook.close()
     sys.exit()
