@@ -107,6 +107,8 @@ $mobicnv calling -i path/to/coverage/files/directory/ -t [tsv|csv] [-p path/to/g
 ## Output
 
 You will soon get an Excel spreadsheet, with one summary worksheet showing remarkable events and gender predictions (if ROIs include the X chr), another worksheet for autosomes, optional supplementary worksheets for sexual chromosomes and gene panels. In addition, calls in low coverage regions are stored in a separate sheet.
+
+With `--plot-dir path/to/plots/`, a per-sample CNV profile PNG is also generated (genomic position vs normalised ratio, chromosomes alternately shaded, points coloured by call type and a running-median line, in the spirit of CNVkit/ExomeDepth profiles) and embedded in a supplementary Plots worksheet.
 The fifth column of each sheet shows the mean coverage for all samples for the considered ROI, with the following 3 colors traffic lights code:
 
 -green: mean >= 100 X
