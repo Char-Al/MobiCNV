@@ -63,6 +63,12 @@ Or, without samtools, with the `mobicnv coverage` subcommand installed with the 
 $mobicnv coverage --bed Intervals.bed --bams-dir path/to/bams/ --out-dir path/to/coverage/files/directory/
 ```
 
+The Annotation column of the coverage files can also be filled from a GTF file instead of the BED name column (`gene_name` of overlapping `exon` records by default, adjustable with `--gtf-feature` and `--gtf-attribute`; regions without overlap keep their BED name):
+
+```bash
+$mobicnv coverage --bed Intervals.bed --bams-dir path/to/bams/ --gtf annotation.gtf --out-dir path/to/coverage/files/directory/
+```
+
 Please note that in the command above, the awk part b=($7/a) should be changed depending on your original BED file. The rule is simple: if your original BED has 4 columns, then you should replace $7 with $5, one column more than the number of columns present in the original BED (count beginning at 1).
 
 
